@@ -40,21 +40,23 @@ RETRIEVER_K = 5  # Number of chunks to retrieve
 # Helper Functions
 # ============================================================================
 
-def validate_environment() -> Optional[str]:
+def validate_environment() -> tuple[Optional[str], Optional[str]]:
     """
     Validate that all required environment variables and files exist.
     
     Returns:
-        Error message if validation fails, None if everything is OK
+        (blocking_error, warning_message)
+        blocking_error: stops the app if not None
+        warning_message: shown to user if not None
     """
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key or api_key.strip() == "":
-        return "❌ OPENROUTER_API_KEY not found in .env file"
+        return "❌ OPENROUTER_API_KEY not found in .env file", None
     
     if not Path(CHROMA_DB_PATH).exists():
-        return f"❌ ChromaDB not found at '{CHROMA_DB_PATH}'. Please run build_database.py first."
+        return None, f"⚠️ ChromaDB not found at '{CHROMA_DB_PATH}'. Please run build_database.py or upload a CV manually."
     
-    return None
+    return None, None
 
 
 def initialize_retriever():
@@ -405,28 +407,36 @@ st.markdown("""
 st.info("✅ App.py is loading correctly - validating environment...")
 
 # Validate environment
-validation_error = validate_environment()
+blocking_error, warning_msg = validate_environment()
 
-if validation_error:
-    st.error(validation_error)
+if blocking_error:
+    st.error(blocking_error)
     st.stop()
+
+if warning_msg:
+    st.warning(warning_msg)
 
 # Initialize session state for chat history
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 if "retriever" not in st.session_state:
-    with st.spinner("⏳ Loading ChromaDB..."):
-        try:
-            st.session_state.retriever = initialize_retriever()
-            st.session_state.llm = initialize_llm()
-            st.session_state.rag_chain = create_rag_chain(
-                st.session_state.retriever,
-                st.session_state.llm
-            )
-        except Exception as e:
-            st.error(f"❌ Failed to initialize: {str(e)}")
-            st.stop()
+    if Path(CHROMA_DB_PATH).exists():
+        with st.spinner("⏳ Loading ChromaDB..."):
+            try:
+                st.session_state.retriever = initialize_retriever()
+                st.session_state.llm = initialize_llm()
+                st.session_state.rag_chain = create_rag_chain(
+                    st.session_state.retriever,
+                    st.session_state.llm
+                )
+            except Exception as e:
+                st.error(f"❌ Failed to initialize: {str(e)}")
+                st.stop()
+    else:
+        st.session_state.retriever = None
+        st.session_state.llm = initialize_llm()
+        st.session_state.rag_chain = None
 
 # Display chat history
 mode = "📄 General Resume Assistant"
@@ -478,8 +488,10 @@ if ask_button:
                         st.session_state.llm
                     )
                     answer = cv_chain.invoke(user_question)
-                else:
+                elif st.session_state.get("rag_chain") is not None:
                     answer = st.session_state.rag_chain.invoke(user_question)
+                else:
+                    answer = "I don't have access to any resume documents yet. Please upload a CV in the sidebar, or run build_database.py to index the local docs."
                 
                 # Add assistant message to history
                 st.session_state.messages.append({
