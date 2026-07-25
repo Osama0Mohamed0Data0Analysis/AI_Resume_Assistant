@@ -1,3 +1,5 @@
+import os
+
 print("Step 1")
 
 from langchain_community.document_loaders import PyPDFDirectoryLoader
@@ -12,7 +14,12 @@ print("Step 4")
 from langchain_community.vectorstores import Chroma
 print("Step 5")
 
-loader = PyPDFDirectoryLoader("docs")
+CHROMA_DB_PATH = os.environ.get("CHROMA_DB_PATH", "/tmp/chroma_db")
+DOCS_FOLDER = "docs"
+
+os.makedirs(CHROMA_DB_PATH, exist_ok=True)
+
+loader = PyPDFDirectoryLoader(DOCS_FOLDER)
 print("Step 6")
 
 documents = loader.load()
@@ -38,7 +45,8 @@ print("Step 9")
 db = Chroma.from_documents(
     documents=chunks,
     embedding=embedding,
-    persist_directory="chroma_db"
+    persist_directory=CHROMA_DB_PATH
 )
 
 print("Database Created Successfully!")
+print(f"Saved to: {CHROMA_DB_PATH}")

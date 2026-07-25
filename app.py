@@ -11,6 +11,8 @@ from typing import Optional
 import streamlit as st
 from dotenv import load_dotenv
 
+CHROMA_DB_PATH = os.environ.get("CHROMA_DB_PATH", "/tmp/chroma_db")
+
 # LangChain imports (modern APIs - LangChain 1.3.14)
 from langchain_community.vectorstores import Chroma
 from langchain_community.embeddings import HuggingFaceEmbeddings
